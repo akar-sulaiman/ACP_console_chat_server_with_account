@@ -1,138 +1,222 @@
 import java.io.*;
 import java.net.Socket;
-import java.util.*;
+import java.sql.SQLException;
+import java.util.List;
 
-public class ClientHandler implements Runnable{
-	private DatabaseOperationsHandler db;
-	private Socket socket;
-	private Manager manager;
+public class ClientHandler implements Runnable
+{
+    private final DatabaseOperationsHandler db;
+    private final Socket socket;
+    private final Manager manager;
 
-	private BufferedReader in;
-	private PrintWriter out;
+    private BufferedReader in;
+    private PrintWriter out;
 
+    private String room;
+    private String username;
+    private int userID;
 
-	private String room;
-	private String username;
-	private int userID;
+    public ClientHandler(Socket socket, Manager manager, DatabaseOperationsHandler db)
+    {
+        this.socket = socket;
+        this.manager = manager;
+        this.db = db;
+    }
 
-	public ClientHandler(Socket socket, Manager manager, DatabaseOperationsHandler db)
-	{
-		this.socket = socket;
-		this.manager = manager;
-		this.db = db;
-	}
+    @Override
+    public void run()
+    {
+        try
+        {
+            in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
+            out = new PrintWriter(socket.getOutputStream(), true);
 
-	@Override
-	public void run()
-	{
-		try{
-			in = new BufferedReader(
-					new InputStreamReader(socket.getInputStream()));
-			out = new PrintWriter(
-					socket.getOutputStream(), true);
+            send("Enter username:");
+            username = in.readLine();
 
-			send("enter username: ");
-			username = in.readLine();
+            if (username == null) return;
+            username = username.trim();
 
-			if(!db.isRegistered(username))
-			{
-				send("enter a password");
-				String password = in.readLine();
+            if (username.isEmpty())
+            {
+                send("Username cannot be empty.");
+                return;
+            }
 
-				db.register(username, password);
-				send(username + " you are registered now");
-			}else{
-				int attempts = 0;
-				String password;
-				send("enter your password: ");
+            if (!db.isRegistered(username))
+            {
+                send("Create a password:");
+                String password = in.readLine();
 
-				while(attempts < 5)
-				{
-					password = in.readLine();
+                if (password == null) return;
+                if (password.isBlank())
+                {
+                    send("Password cannot be empty.");
+                    return;
+                }
 
-					if(db.authenticate(password))
-					{
-						send("Welcome in: [" + username + "]");
-						break;
-					}else{
-						send("wrong password try again (attempts left: " + attempts + ")");
-						attempts++;
-					}
-				}
-			}
-			userID = db.getUserID(username);
+                db.register(username, password);
+                send(username + ", you are registered now.");
+            }
+            else
+            {
+                int attempts = 0;
+                boolean authenticated = false;
 
-			send("To join a room type: JOIN [name of the room]");
-			send("To send a message type: MSG [the massage you want to send]");
-			send("To view the previous messages type: HISTORY");
-			send("To get out of chat type: QUIT");
+                while (attempts < 5)
+                {
+                    send("Enter your password:");
+                    String password = in.readLine();
+                    if (password == null) return;
 
-			String input;
-			while((input = in.readLine()) != null){
-				
-				String newRoom = input.substring(5).trim();
+                    if (db.authenticate(username, password))
+                    {
+                        authenticated = true;
+                        send("Welcome in: [" + username + "]");
+                        break;
+                    }
 
-				if(input.startsWith("JOIN "))
-				{
-					if(db.doesRoomExists(newRoom)){
-						if(room != null){
-							manager.leave(room, this);
-						}
-					}
+                    attempts++;
+                    send("Wrong password. Attempts left: " + (5 - attempts));
+                }
 
-					room = newRoom;
-					manager.joinRoom(room, this);
-				}
+                if (!authenticated)
+                {
+                    send("Authentication failed.");
+                    return;
+                }
+            }
 
-				else if(input.startsWith("MSG "))
-					{
-						if(room != null)
-						{
-							manager.broadcast(room,
-									"[" + username + "] " + input.substring(4)
-									);
-							db.saveLog(userID, room, input.substring(4));
-						}else{
-							send("join a room first...");
-						}
-					}
-				else if(input.startsWith("HISTORY"))
-				{
-					if(room != null && db.doesRoomExists(room))
-					{
-						for(String str : db.getHistory(room))
-						{
-							send(str);
-						}
-					}else{
-						send("join a room first...");
-					}
-				}else if (input.equals("QUIT")) { break; }
-			}
-		}catch(Exception e){
-			exceptionHandlingAndClosing();
-		}
-	}finally
-	{
-		if (room != null)
-		{
-			manager.leave(room, this);
-		}
+            userID = db.getUserID(username);
+            if (userID == -1)
+            {
+                send("Could not retrieve user ID.");
+                return;
+            }
 
-		exceptionHandlingAndClosing();
-	}
+            send("To join a room type: JOIN [name of the room]");
+            send("To send a message type: MSG [your message]");
+            send("To view previous messages type: HISTORY");
+            send("To get out of chat type: QUIT");
 
-	public synchronized void send(String message)
-	{
-		    out.println(message);
-	}
-	public void exceptionHandlingAndClosing()
-	{
-		try{
-			socket.close();
+            String input;
+            while ((input = in.readLine()) != null)
+            {
+                if (input.startsWith("JOIN "))
+                {
+                    String newRoom = input.substring(5).trim();
+                    newRoom = db.getRoomName(newRoom);
 
-		}catch(IOException e){
-			e.printStackTrace();
-		}
-	}
+                    if (newRoom == null)
+                    {
+                        send("Room does not exist.");
+                        continue;
+                    }
+
+                    if (newRoom.equals(room))
+                    {
+                        send("You are already in " + room);
+                        continue;
+                    }
+
+                    if (room != null)
+                    {
+                        manager.leave(room, this);
+                    }
+
+                    room = newRoom;
+                    manager.joinRoom(room, this);
+                    send("Joined " + room);
+                }
+                else if (input.startsWith("MSG "))
+                {
+                    if (room == null)
+                    {
+                        send("Join a room first...");
+                        continue;
+                    }
+
+                    String message = input.substring(4);
+                    if (message.isBlank())
+                    {
+                        send("Message cannot be empty.");
+                        continue;
+                    }
+
+                    db.saveLog(userID, room, message);
+                    manager.broadcast(room, "[" + username + "] " + message);
+                }
+                else if (input.equals("HISTORY"))
+                {
+                    if (room == null)
+                    {
+                        send("Join a room first...");
+                        continue;
+                    }
+
+                    List<String> history = db.getHistory(room);
+                    if (history.isEmpty())
+                    {
+                        send("There is no previous chatting here.");
+                    }
+                    else
+                    {
+                        for (String str : history)
+                        {
+                            send(str);
+                        }
+                    }
+                }
+                else if (input.equals("QUIT"))
+                {
+                    break;
+                }
+                else
+                {
+                    send("Unknown command.");
+                }
+            }
+        }
+        catch (SQLException e)
+        {
+            e.printStackTrace();
+            if (out != null) send("Database error. Closing connection.");
+        }
+        catch (IOException e)
+        {
+            e.printStackTrace();
+        }
+        finally
+        {
+            try
+            {
+                if (room != null)
+                {
+                    manager.leave(room, this);
+                }
+            }
+            finally
+            {
+                exceptionHandlingAndClosing();
+            }
+        }
+    }
+
+    public synchronized void send(String message)
+    {
+        out.println(message);
+    }
+
+    public void exceptionHandlingAndClosing()
+    {
+        try
+        {
+            socket.close();
+        }
+        catch (IOException e)
+        {
+            e.printStackTrace();
+        }
+    }
 }
+
