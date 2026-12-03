@@ -45,8 +45,12 @@ public class Server{
 
 	public static void main(String[] args)
 	{
-		ServerSocket ss = new ServerSocket(3303);
-		Server server = new Server(ss);
-		server.server_start();
+		try{
+			ServerSocket ss = new ServerSocket(3303);
+			Server server = new Server(ss);
+			server.server_start();
+		}catch(Exception e){
+			e.printStackTrace();
+		}
 	}
 }

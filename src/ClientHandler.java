@@ -95,6 +95,7 @@ public class ClientHandler implements Runnable
             }
 
             send("To join a room type: JOIN [name of the room]");
+            send("Available rooms are: general, gaming, music, programming, movies");
             send("To send a message type: MSG [your message]");
             send("To view previous messages type: HISTORY");
             send("To get out of chat type: QUIT");
@@ -122,11 +123,13 @@ public class ClientHandler implements Runnable
                     if (room != null)
                     {
                         manager.leave(room, this);
+                        manager.broadcast(room, "[" + username + "] left the room.", this);
                     }
 
                     room = newRoom;
                     manager.joinRoom(room, this);
                     send("Joined " + room);
+                    manager.broadcast(room, "[" + username + "] joined the room.", this);
                 }
                 else if (input.startsWith("MSG "))
                 {
@@ -144,7 +147,7 @@ public class ClientHandler implements Runnable
                     }
 
                     db.saveLog(userID, room, message);
-                    manager.broadcast(room, "[" + username + "] " + message);
+                    manager.broadcast(room, "[" + username + "] " + message, this);
                 }
                 else if (input.equals("HISTORY"))
                 {
@@ -193,6 +196,7 @@ public class ClientHandler implements Runnable
                 if (room != null)
                 {
                     manager.leave(room, this);
+                    manager.broadcast(room, "[" + username + "] disconnected", this);
                 }
             }
             finally
