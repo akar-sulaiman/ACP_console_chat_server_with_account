@@ -30,7 +30,7 @@ public class Server{
 			System.out.println("erorr occured: " + e);
 		}
 	}
-	public void catched_exception()
+	public void caught_exception()
 	{
 		try
 		{

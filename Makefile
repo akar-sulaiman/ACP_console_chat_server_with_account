@@ -1,4 +1,4 @@
-DRIVER = /usr/share/java/mariadb-jdbc/mariadb-java-client.jar
+DRIVER = lib/mariadb-java-client.jar
 SRC = src
 BUILD = build
 CP = $(BUILD):$(DRIVER)
