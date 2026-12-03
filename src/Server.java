@@ -5,8 +5,8 @@ import java.net.*;
 public class Server{
 
 	private ServerSocket ss;
-	private Manager manager;
-	private DatabaseOperationsHandler db;
+	private Manager manager = new Manager();
+	private DatabaseOperationsHandler db = new DatabaseOperationsHandler();
 	public Server(ServerSocket ss)
 	{
 		this.ss = ss;

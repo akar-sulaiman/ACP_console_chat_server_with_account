@@ -46,11 +46,11 @@ public class ClientHandler implements Runnable{
 				String password;
 				send("enter your password: ");
 
-				while(attempts > 5)
+				while(attempts < 5)
 				{
 					password = in.readLine();
 
-					if(db.authenticate(username, password))
+					if(db.authenticate(password))
 					{
 						send("Welcome in: [" + username + "]");
 						break;
@@ -60,6 +60,7 @@ public class ClientHandler implements Runnable{
 					}
 				}
 			}
+			userID = db.getUserID(username);
 
 			send("To join a room type: JOIN [name of the room]");
 			send("To send a message type: MSG [the massage you want to send]");
@@ -68,14 +69,18 @@ public class ClientHandler implements Runnable{
 
 			String input;
 			while((input = in.readLine()) != null){
+				
+				String newRoom = input.substring(5).trim();
+
 				if(input.startsWith("JOIN "))
 				{
-					if(room != null){
-						manager.leave(room, this);
+					if(db.doesRoomExists(newRoom)){
+						if(room != null){
+							manager.leave(room, this);
+						}
 					}
 
-					room = input.substring(5);
-
+					room = newRoom;
 					manager.joinRoom(room, this);
 				}
 
@@ -91,7 +96,7 @@ public class ClientHandler implements Runnable{
 							send("join a room first...");
 						}
 					}
-				else if(input.startsWith("HISTORY "))
+				else if(input.startsWith("HISTORY"))
 				{
 					if(room != null && db.doesRoomExists(room))
 					{
@@ -107,6 +112,14 @@ public class ClientHandler implements Runnable{
 		}catch(Exception e){
 			exceptionHandlingAndClosing();
 		}
+	}finally
+	{
+		if (room != null)
+		{
+			manager.leave(room, this);
+		}
+
+		exceptionHandlingAndClosing();
 	}
 
 	public synchronized void send(String message)
@@ -117,9 +130,6 @@ public class ClientHandler implements Runnable{
 	{
 		try{
 			socket.close();
-
-			out.close();
-			in.close();
 
 		}catch(IOException e){
 			e.printStackTrace();
