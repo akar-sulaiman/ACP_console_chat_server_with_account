@@ -1,5 +1,6 @@
 import java.io.*;
 import java.net.Socket;
+import java.util.*;
 
 public class ClientHandler implements Runnable{
 	private DatabaseOperationsHandler db;
@@ -12,6 +13,7 @@ public class ClientHandler implements Runnable{
 
 	private String room;
 	private String username;
+	private int userID;
 
 	public ClientHandler(Socket socket, Manager manager, DatabaseOperationsHandler db)
 	{
@@ -24,56 +26,102 @@ public class ClientHandler implements Runnable{
 	public void run()
 	{
 		try{
-			 in = new BufferedReader(
+			in = new BufferedReader(
 					new InputStreamReader(socket.getInputStream()));
 			out = new PrintWriter(
 					socket.getOutputStream(), true);
 
-			out.println("enter username: ");
+			send("enter username: ");
 			username = in.readLine();
 
-			String input;
+			if(!db.isRegistered(username))
+			{
+				send("enter a password");
+				String password = in.readLine();
 
+				db.register(username, password);
+				send(username + " you are registered now");
+			}else{
+				int attempts = 0;
+				String password;
+				send("enter your password: ");
+
+				while(attempts > 5)
+				{
+					password = in.readLine();
+
+					if(db.authenticate(username, password))
+					{
+						send("Welcome in: [" + username + "]");
+						break;
+					}else{
+						send("wrong password try again (attempts left: " + attempts + ")");
+						attempts++;
+					}
+				}
+			}
+
+			send("To join a room type: JOIN [name of the room]");
+			send("To send a message type: MSG [the massage you want to send]");
+			send("To view the previous messages type: HISTORY");
+			send("To get out of chat type: QUIT");
+
+			String input;
 			while((input = in.readLine()) != null){
 				if(input.startsWith("JOIN "))
 				{
-					if(!manager.get(room)){
+					if(room != null){
 						manager.leave(room, this);
 					}
 
 					room = input.substring(5);
 
 					manager.joinRoom(room, this);
+				}
 
-					if(input.startsWith("MSG "))
+				else if(input.startsWith("MSG "))
 					{
 						if(room != null)
 						{
 							manager.broadcast(room,
 									"[" + username + "] " + input.substring(4)
 									);
+							db.saveLog(userID, room, input.substring(4));
 						}else{
 							send("join a room first...");
 						}
 					}
+				else if(input.startsWith("HISTORY "))
+				{
+					if(room != null && db.doesRoomExists(room))
+					{
+						for(String str : db.getHistory(room))
+						{
+							send(str);
+						}
+					}else{
+						send("join a room first...");
+					}
 				}else if (input.equals("QUIT")) { break; }
-		}
+			}
 		}catch(Exception e){
 			exceptionHandlingAndClosing();
 		}
 	}
-	  public synchronized void send(String message) {
+
+	public synchronized void send(String message)
+	{
 		    out.println(message);
-	    }
+	}
 	public void exceptionHandlingAndClosing()
 	{
 		try{
-		socket.close();
+			socket.close();
 
-		out.close();
-		in.close();
-		}catch(IOException e)
-		{
+			out.close();
+			in.close();
+
+		}catch(IOException e){
 			e.printStackTrace();
 		}
 	}
